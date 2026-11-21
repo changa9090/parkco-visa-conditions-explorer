@@ -862,8 +862,8 @@
       {
         title: isEn ? "3. Condition 8534 Repealed Visa References (132 / 187 / 188)" : "3. Condition 8534 안내 내 폐지 비자(132·187·188) 및 구 명칭 잔존",
         body: isEn
-          ? "Home Affairs' 8534 Scenario text still lists repealed Subclasses 132, 187, and 188 plus 'TSS 482' and paper Form 1409. Current reg 2.05(5A) covers Subclass 482 (Skills in Demand), 191, and 494."
-          : "이민성 8534 Scenario에는 이미 폐지된 132·187·188과 구 명칭 TSS 482, 종이 서식 Form 1409 안내가 남아 있습니다. 현행 reg 2.05(5A)는 482(SID)·191·494 등을 명시합니다."
+          ? "Home Affairs' 8534 Scenario text still lists Subclass 132 (not in reg 2.05(5A)) and the old 'TSS 482' name and paper Form 1409. Current reg 2.05(5A) covers GSM, 186, 187, 188, 191, 482 (Skills in Demand) and 494."
+          : "이민성 8534 Scenario에는 현행 reg 2.05(5A)에 없는 132와 구 명칭 TSS 482, 종이 서식 Form 1409 안내가 남아 있습니다. 현행 reg 2.05(5A)는 GSM·186·187·188·191·482(SID)·494를 명시합니다."
       },
       {
         title: isEn ? "4. Bridging Visas Hidden (~False) + Missing 8620/8621" : "4. 브리징 비자(010·020·050) 숨김 처리 및 8620·8621 누락",
