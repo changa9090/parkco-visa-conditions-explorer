@@ -1,5 +1,5 @@
-/* Park & Co Universal Diagnostic Handoff & Prefilled Jotform SDK v1.0
- * Connects changa9090.github.io (15+ navigators), faq.immispecialist.com,
+/* Park & Co Universal Diagnostic Handoff & Prefilled Jotform SDK v1.1.0
+ * Connects changa9090.github.io (20+ navigators & portals), faq.immispecialist.com,
  * Case Review: Sponsorship (parkco-sponsorship-compass), active Jotform intake forms,
  * and 217/faq-auto-responder -> 218 PNC / 217 CounselDesk (:8813).
  */
@@ -151,7 +151,7 @@
       lang: 'ko',
       bilingual: true,
       briefField: 'q33_textarea31',
-      fieldMap: { email: 'q13_email11', phone: 'q14_phone12' }
+      fieldMap: { email: 'q13_email11', phone: 'q14_phone12', sepDate: 'q25_datetime23' }
     },
     pi_ko: {
       id: '230431736921856',
@@ -209,13 +209,25 @@
 
   function detectLang() {
     try {
+      var toggleEn = document.querySelector(
+        '#lang-en.active, #btn-lang-en.active, #lang-btn-en.active, #crs-lang-en.active, #sc-lang-en.active, #lang-toggle-en.active, ' +
+        '.lang-btn[data-lang="en"].active, [data-set-lang="en"].active, [data-lang-current="en"]'
+      );
+      if (toggleEn) return 'en';
+      var toggleKo = document.querySelector(
+        '#lang-ko.active, #btn-lang-ko.active, #lang-btn-ko.active, #crs-lang-ko.active, #sc-lang-ko.active, #lang-toggle-ko.active, ' +
+        '.lang-btn[data-lang="ko"].active, [data-set-lang="ko"].active, [data-lang-current="ko"]'
+      );
+      if (toggleKo) return 'ko';
+      var uiLang = ((document.body && document.body.getAttribute('data-ui-lang')) || '').toLowerCase();
+      if (uiLang.indexOf('en') === 0) return 'en';
+      if (uiLang.indexOf('ko') === 0) return 'ko';
+      var docLang = (document.documentElement.lang || '').toLowerCase();
+      if (docLang.indexOf('en') === 0) return 'en';
+      if (docLang.indexOf('ko') === 0) return 'ko';
       var qLang = new URLSearchParams(location.search).get('lang');
       if (qLang && qLang.toLowerCase().indexOf('en') === 0) return 'en';
       if (qLang && qLang.toLowerCase().indexOf('ko') === 0) return 'ko';
-      var toggleEn = document.querySelector('#lang-en.active, .lang-btn[data-lang="en"].active, [data-lang-current="en"]');
-      if (toggleEn) return 'en';
-      var docLang = (document.documentElement.lang || '').toLowerCase();
-      if (docLang.indexOf('en') === 0) return 'en';
     } catch (_) {}
     return 'ko';
   }
@@ -364,7 +376,108 @@
     });
   }
 
-  function extractLiveBriefText() {
+  function cleanNodeText(el) {
+    if (!el) return '';
+    var txt = (el.value !== undefined ? el.value : (el.innerText || el.textContent || '')).trim();
+    return txt.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function isVisibleElement(el) {
+    if (!el) return false;
+    if (el.hidden) return false;
+    var style = window.getComputedStyle ? window.getComputedStyle(el) : null;
+    if (style && (style.display === 'none' || style.visibility === 'hidden')) return false;
+    return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+  }
+
+  function synthesizeToolSpecificBrief(toolId) {
+    var lang = detectLang();
+    var isEn = lang === 'en';
+    var t = (toolId || detectToolId()).toLowerCase();
+
+    if (t.indexOf('whm') >= 0) {
+      var whmCalc = cleanNodeText(document.getElementById('calc-summary-panel'));
+      var whm8547 = cleanNodeText(document.getElementById('c8547-result-panel'));
+      var parts = [];
+      if (whmCalc && whmCalc.length > 20) parts.push(whmCalc);
+      if (whm8547 && whm8547.length > 20) parts.push(whm8547);
+      if (parts.length) {
+        return (isEn ? '[Park & Co WHM 417/462 · 88-Day & Condition 8547 Summary]\n' : '[박앤코 워킹홀리데이 417/462 · 88일 및 8547 진단 요약]\n') + parts.join('\n\n').slice(0, 2400);
+      }
+    }
+
+    if (t.indexOf('dama') >= 0) {
+      var damaLines = [];
+      var q = (document.getElementById('search-input') || {}).value || '';
+      var loc = (document.getElementById('filter-location') || {}).value || '';
+      var regionEl = document.getElementById('filter-region');
+      var ageEl = document.getElementById('filter-age');
+      var engEl = document.getElementById('filter-english');
+      var salEl = document.getElementById('filter-salary');
+      var skillEl = document.getElementById('filter-skill');
+      var pathEl = document.getElementById('filter-pathway');
+      var cntEl = document.getElementById('results-count-value');
+      var cmpEl = document.getElementById('dama-compare-drawer');
+      if (q.trim()) damaLines.push((isEn ? 'Occupation Query: ' : '직종 검색어: ') + q.trim());
+      if (loc.trim()) damaLines.push((isEn ? 'Work Location / Postcode: ' : '근무지 / 우편번호: ') + loc.trim());
+      [
+        [regionEl, isEn ? 'Region' : '지역'],
+        [ageEl, isEn ? 'Age Concession' : '연령 감면'],
+        [engEl, isEn ? 'English Concession' : '영어 감면'],
+        [salEl, isEn ? 'Salary Concession' : '급여 감면'],
+        [skillEl, isEn ? 'Skill Assessment' : '기술심사'],
+        [pathEl, isEn ? 'PR Pathway' : '영주권 경로']
+      ].forEach(function (pair) {
+        var sel = pair[0];
+        if (!sel || !sel.value || sel.value === 'all' || sel.value === 'ALL') return;
+        var opt = sel.options && sel.options[sel.selectedIndex];
+        damaLines.push(pair[1] + ': ' + (opt && opt.text ? opt.text.trim() : sel.value));
+      });
+      if (cntEl && cntEl.textContent) {
+        damaLines.push((isEn ? 'Matched DAMA Rows: ' : '조건 일치 DAMA 직종 수: ') + cntEl.textContent.trim());
+      }
+      var cmpTxt = cleanNodeText(cmpEl);
+      if (cmpEl && !cmpEl.hidden && cmpTxt && cmpTxt.length > 25) {
+        damaLines.push((isEn ? 'Comparison Drawer:\n' : '비교함 선택 내역:\n') + cmpTxt.slice(0, 1000));
+      }
+      if (damaLines.length > 1 || q.trim() || loc.trim()) {
+        return (isEn ? '[Park & Co Australia DAMA Navigator Summary]\n' : '[박앤코 호주 DAMA 협약·직종 탐색 요약]\n') + damaLines.join('\n');
+      }
+    }
+
+    if (t.indexOf('conditions') >= 0) {
+      var vceLines = [];
+      var ctaEl = document.getElementById('cta-handoff-consult');
+      var ctxNote = '';
+      if (ctaEl && ctaEl.getAttribute('href')) {
+        try {
+          ctxNote = new URL(ctaEl.href, location.href).searchParams.get('context') || '';
+        } catch (_) {}
+      }
+      var prof = loadSharedProfile();
+      if (ctxNote) vceLines.push((isEn ? 'Selected Condition / Visa: ' : '조회 중인 비자·컨디션: ') + ctxNote);
+      else if (prof.topic || prof.visa) vceLines.push((isEn ? 'Selected Condition / Visa: ' : '조회 중인 비자·컨디션: ') + (prof.topic || prof.visa));
+      var activeHeading = document.querySelector('#code-detail-title, #detail-condition-title, .vce-detail-card h3, .vce-combo-summary');
+      if (activeHeading && isVisibleElement(activeHeading)) {
+        var hTxt = cleanNodeText(activeHeading);
+        if (hTxt && vceLines.join('\n').indexOf(hTxt) < 0) vceLines.push(hTxt.slice(0, 600));
+      }
+      if (vceLines.length) {
+        return (isEn ? '[Park & Co Visa Conditions Explorer Summary]\n' : '[박앤코 호주 비자 컨디션 해독기 조회 요약]\n') + vceLines.join('\n');
+      }
+    }
+
+    if (t.indexOf('settlement') >= 0) {
+      var scBanner = cleanNodeText(document.getElementById('personal-summary-banner'));
+      if (scBanner && scBanner.length > 20) {
+        return (isEn ? '[Park & Co Settlement Cost Navigator Summary]\n' : '[박앤코 호주 정착·학비·메디케어·취득세 요약]\n') + scBanner.slice(0, 2200);
+      }
+    }
+
+    return '';
+  }
+
+  function extractLiveBriefText(targetFormKey) {
     var briefSelectors = [
       '#brief-body-textarea',
       '#handoff-brief',
@@ -374,10 +487,13 @@
       '#gsm-brief-preview',
       '#gsm-diagnostic-preview',
       '#pv-brief-preview',
+      '#pv-diagnostic-brief-text',
       '#brief-preview',
+      '#diagnostic-summary-preview',
       '#emp-brief-preview',
       '#emp-diagnostic-brief-text',
       '#fam-brief-preview',
+      '#fam-diagnostic-brief-text',
       '#sow-preview-text',
       '#crisis-brief-preview',
       '#crisis-diagnostic-preview',
@@ -386,12 +502,25 @@
       '#psDemandPreview',
       '[data-handoff-brief]'
     ];
-    for (var i = 0; i < briefSelectors.length; i++) {
-      var el = document.querySelector(briefSelectors[i]);
-      if (!el) continue;
-      var txt = (el.value !== undefined ? el.value : el.textContent || '').trim();
-      if (txt && txt.length > 15) return txt;
+    for (var pass = 0; pass < 2; pass++) {
+      for (var i = 0; i < briefSelectors.length; i++) {
+        var sel = briefSelectors[i];
+        var el = document.querySelector(sel);
+        if (!el) continue;
+        if (sel === '#psDemandPreview') {
+          if (!isVisibleElement(el)) continue;
+          if (targetFormKey && targetFormKey !== 'family') continue;
+        }
+        var vis = isVisibleElement(el);
+        if (pass === 0 && !vis) continue;
+        var txt = cleanNodeText(el);
+        if (txt && txt.length > 15) return txt;
+      }
     }
+
+    var synth = synthesizeToolSpecificBrief(detectToolId());
+    if (synth) return synth;
+
     var checkedRows = document.querySelectorAll('.check-row input[type="checkbox"]:checked');
     if (checkedRows && checkedRows.length > 0) {
       var chkLines = [];
@@ -437,35 +566,45 @@
     return '';
   }
 
-  function resolveFormKeyForTool(toolId, lang, extraHint) {
+  function resolveFormKeyForTool(toolId, lang, explicitHint) {
     var isEn = (lang || detectLang()) === 'en';
-    var hint = (extraHint || '').toLowerCase();
+    var hint = (explicitHint || '').toLowerCase().trim();
     var t = (toolId || detectToolId()).toLowerCase();
 
-    if (hint.indexOf('sponsorship_pci') >= 0 || t.indexOf('sponsorship-compass') >= 0 || t.indexOf('case-review-sponsorship') >= 0) {
+    if (hint) {
+      if (/\b(sponsorship_pci|sponsorship-compass|case-review-sponsorship)\b/.test(hint)) return 'sponsorship_pci';
+      if (/\bgsm[_-]?189\b/.test(hint)) return 'gsm_189';
+      if (/\bgsm[_-]?190\b/.test(hint)) return 'gsm_190';
+      if (/\bgsm[_-]?491\b/.test(hint)) return 'gsm_491';
+      if (/\bfamily\b/.test(hint)) return 'family';
+      if (/\b(organisations|emp_employer|employer[_-]?law)\b/.test(hint)) return isEn ? 'emp_en' : 'emp_employer_ko';
+      if (/\bemployment\b/.test(hint)) return isEn ? 'emp_en' : 'emp_ko';
+      if (/\b(crisis|noicc|visa_emergency|cancellation)\b/.test(hint)) return isEn ? 'visa_emergency_en' : 'visa_emergency_ko';
+      if (/\b(art|art_ko|art_en|merits[_-]?review)\b/.test(hint)) return isEn ? 'art_en' : 'art_ko';
+      if (/\b(personal[_-]?injury|pi_ko|pi_en)\b/.test(hint)) return isEn ? 'pi_en' : 'pi_ko';
+      if (/\b(general|general_other)\b/.test(hint)) return isEn ? 'general_en' : 'general_ko';
+    }
+
+    if (t.indexOf('sponsorship-compass') >= 0 || t.indexOf('case-review-sponsorship') >= 0) {
       return 'sponsorship_pci';
     }
-    if (hint.indexOf('189') >= 0) return 'gsm_189';
-    if (hint.indexOf('190') >= 0) return 'gsm_190';
-    if (hint.indexOf('491') >= 0) return 'gsm_491';
-
-    if (t.indexOf('family') >= 0 || hint.indexOf('family') >= 0) return 'family';
-    if (t.indexOf('organisations') >= 0 || hint.indexOf('employer') >= 0 || hint.indexOf('organisations') >= 0) {
+    if (t.indexOf('family') >= 0) return 'family';
+    if (t.indexOf('organisations') >= 0) {
       return isEn ? 'emp_en' : 'emp_employer_ko';
     }
-    if (t.indexOf('employment') >= 0 || hint.indexOf('employment') >= 0) {
+    if (t.indexOf('employment') >= 0) {
+      if (!isEn && document.querySelector('#mode-btn-employer.active, #mode-btn-employer[aria-pressed="true"], #mode-btn-employer.is-active')) {
+        return 'emp_employer_ko';
+      }
       return isEn ? 'emp_en' : 'emp_ko';
     }
-    if (t.indexOf('crisis') >= 0 || hint.indexOf('crisis') >= 0 || hint.indexOf('noicc') >= 0 || hint.indexOf('cancel') >= 0) {
+    if (t.indexOf('crisis') >= 0) {
       return isEn ? 'visa_emergency_en' : 'visa_emergency_ko';
-    }
-    if (hint.indexOf('art') >= 0 || hint.indexOf('refusal') >= 0) {
-      return isEn ? 'art_en' : 'art_ko';
     }
     return isEn ? 'immi_en' : 'immi_ko';
   }
 
-  function buildJotformUrl(formKeyOrId, structuredFields, briefText, token) {
+  function findRegistryEntry(formKeyOrId) {
     var entry = JOTFORM_REGISTRY[formKeyOrId];
     if (!entry) {
       for (var k in JOTFORM_REGISTRY) {
@@ -476,6 +615,11 @@
       }
     }
     if (!entry) entry = JOTFORM_REGISTRY[detectLang() === 'en' ? 'immi_en' : 'immi_ko'];
+    return entry;
+  }
+
+  function buildJotformUrl(formKeyOrId, structuredFields, briefText, token) {
+    var entry = findRegistryEntry(formKeyOrId);
 
     var tok = token || getOrCreateToken();
     var activeLang = detectLang();
@@ -494,7 +638,7 @@
 
     var params = new URLSearchParams();
     if (entry.briefField && finalBrief) {
-      params.set(entry.briefField, finalBrief.slice(0, 3500));
+      params.set(entry.briefField, finalBrief.slice(0, 2800));
     }
     var fields = Object.assign({}, loadSharedProfile(), structuredFields || {});
     if (entry.fieldMap) {
@@ -502,12 +646,14 @@
         var jfParam = entry.fieldMap[logicalKey];
         var val = fields[logicalKey];
         if (val !== undefined && val !== null && String(val).trim() !== '') {
-          params.set(jfParam, String(val).trim().slice(0, 300));
+          var strVal = String(val).trim();
+          if (logicalKey === 'visa') strVal = strVal.replace(/\|/g, ' · ');
+          params.set(jfParam, strVal.slice(0, 300));
         }
       }
     }
     return {
-      url: entry.host + entry.id + '?' + params.toString(),
+      url: entry.host + entry.id + '?' + params.toString().replace(/\+/g, '%20'),
       formId: entry.id,
       practiceArea: entry.practice,
       lang: entry.lang,
@@ -534,18 +680,46 @@
     };
     try {
       var bodyStr = JSON.stringify(payload);
-      if (navigator.sendBeacon) {
-        navigator.sendBeacon(HANDOFF_API_URL, new Blob([bodyStr], { type: 'application/json' }));
-      } else if (window.fetch) {
+      if (window.fetch) {
         fetch(HANDOFF_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: bodyStr,
           keepalive: true,
-          mode: 'cors'
+          mode: 'cors',
+          credentials: 'omit'
         }).catch(function () {});
+      } else if (navigator.sendBeacon) {
+        navigator.sendBeacon(HANDOFF_API_URL, new Blob([bodyStr], { type: 'text/plain' }));
       }
     } catch (_) {}
+  }
+
+  function showHandoffToast(built) {
+    try {
+      var isEn = detectLang() === 'en';
+      var existing = document.getElementById('parkco-handoff-toast');
+      if (existing) existing.remove();
+      var toast = document.createElement('div');
+      toast.id = 'parkco-handoff-toast';
+      toast.setAttribute('role', 'status');
+      toast.style.cssText = 'position:fixed;bottom:18px;left:18px;z-index:2147483001;max-width:440px;background:#0E3A3E;color:#FFFFFF;padding:12px 16px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.22);font:600 13px/1.45 system-ui,sans-serif;cursor:pointer;border:1px solid #C5A059;';
+      var famNote = built.formId === '262472844554060'
+        ? (isEn ? ' (auto-filled in Step 3 "Brief help wanted")' : ' (3단계 "원하는 도움을 간단히" 란에 자동 입력됨)')
+        : '';
+      toast.textContent = isEn
+        ? ('Diagnostic brief copied & official Jotform opened. Ref: #' + built.token + famNote)
+        : ('진단 브리프가 클립보드에 복사되었고 공식 문의폼(Jotform)을 열었습니다. 연동코드: #' + built.token + famNote);
+      toast.addEventListener('click', function () { toast.remove(); });
+      document.body.appendChild(toast);
+      setTimeout(function () { if (toast.parentNode) toast.remove(); }, 6500);
+    } catch (_) {}
+  }
+
+  function formatFamSepDate(iso) {
+    if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    var p = iso.split('-');
+    return p[2] + '/' + p[1] + '/' + p[0];
   }
 
   function openPrefilledJotform(options) {
@@ -553,14 +727,24 @@
     var lang = opts.lang || detectLang();
     var toolId = opts.toolId || detectToolId();
     var rawInputs = opts.inputs || scrapePageInputs();
-    var brief = opts.briefText || extractLiveBriefText();
-    var formKey = opts.formKey || opts.formId || resolveFormKeyForTool(toolId, lang, brief + ' ' + (opts.hint || ''));
-    var built = buildJotformUrl(formKey, opts.fields || {}, brief, opts.token);
+    var formKey = opts.formKey || opts.formId || resolveFormKeyForTool(toolId, lang, opts.hint || '');
+    var entry = findRegistryEntry(formKey);
+    var brief = opts.briefText || extractLiveBriefText(formKey);
+    var fields = Object.assign({}, opts.fields || {});
+    if (entry && entry.id === '262472844554060' && !fields.sepDate) {
+      var sepEl = document.getElementById('fam-sep-date');
+      if (sepEl && sepEl.value) {
+        var fmtSep = formatFamSepDate(sepEl.value.trim());
+        if (fmtSep) fields.sepDate = fmtSep;
+      }
+    }
+    var built = buildJotformUrl(formKey, fields, brief, opts.token);
 
     if (navigator.clipboard && built.briefText) {
       navigator.clipboard.writeText(built.briefText).catch(function () {});
     }
     sendHandoffBeacon(built, rawInputs);
+    showHandoffToast(built);
     window.open(built.url, '_blank', 'noopener');
     return built;
   }
@@ -577,10 +761,10 @@
     if (!primaryEl || !primaryEl.parentElement) return;
     var parent = primaryEl.parentElement;
     if (parent.querySelector('[data-parkco-secondary-hub="1"]')) return;
-    // Check if there is already a sibling link to parklawyers.com.au/links
+    // Check if there is already a non-upgraded sibling link to parklawyers.com.au/links
     var existingLinks = parent.querySelectorAll('a[href*="parklawyers.com.au/links"]');
     for (var i = 0; i < existingLinks.length; i++) {
-      if (existingLinks[i] !== primaryEl) {
+      if (existingLinks[i] !== primaryEl && !existingLinks[i].getAttribute('data-parkco-jf-primary')) {
         existingLinks[i].setAttribute('data-parkco-secondary-hub', '1');
         return;
       }
@@ -592,11 +776,34 @@
     hubBtn.rel = 'noopener';
     hubBtn.setAttribute('data-parkco-secondary-hub', '1');
     hubBtn.className = primaryEl.className
-      ? primaryEl.className.replace(/\bbtn-burgundy\b|\bbtn-primary\b|\bcta-btn-primary\b/g, '').trim() + ' btn-outline'
+      ? primaryEl.className.replace(/\bbtn-burgundy\b|\bbtn-primary\b|\bcta-btn-primary\b|\bpk-btn-cta\b/g, '').trim() + ' btn-outline'
       : 'btn btn-outline';
     hubBtn.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 14px;border:1px solid currentColor;border-radius:6px;text-decoration:none;font-weight:600;font-size:0.9rem;';
     hubBtn.textContent = isEn ? 'Official Inquiry Hub (All Links) ↗' : '공식 문의 허브 (전체 링크) ↗';
     primaryEl.insertAdjacentElement('afterend', hubBtn);
+  }
+
+  function syncUpgradedCtaLabels() {
+    var isEn = detectLang() === 'en';
+    var jfLabel = isEn
+      ? '📝 Open Prefilled Official Enquiry Form (Jotform) ↗'
+      : '📝 진단 결과 자동입력 · 공식 문의폼(Jotform) 바로 열기 ↗';
+    var hubLabel = isEn ? 'Official Inquiry Hub (All Links) ↗' : '공식 문의 허브 (전체 링크) ↗';
+    var hubHref = isEn ? 'https://parklawyers.com.au/links/' : 'https://parklawyers.com.au/links/?lang=ko';
+
+    var jfBtns = document.querySelectorAll('[data-parkco-jf-primary="1"]');
+    for (var i = 0; i < jfBtns.length; i++) {
+      if (jfBtns[i].textContent !== jfLabel) {
+        jfBtns[i].textContent = jfLabel;
+      }
+    }
+    var hubBtns = document.querySelectorAll('[data-parkco-secondary-hub="1"]');
+    for (var j = 0; j < hubBtns.length; j++) {
+      if (!hubBtns[j].id) {
+        if (hubBtns[j].textContent !== hubLabel) hubBtns[j].textContent = hubLabel;
+        hubBtns[j].setAttribute('href', hubHref);
+      }
+    }
   }
 
   function upgradeNavigatorCtas() {
@@ -641,51 +848,58 @@
       })(faqJfBtns[j]);
     }
 
-    // 2. Upgrade Navigator Primary Consultation CTA buttons & links
+    var toolId = detectToolId();
+
+    // 2. Upgrade Navigator Primary Consultation CTA buttons & links (skip custom-handoff & header/footer links)
     var navCtaSelectors = [
       '#btn-inquiry-consult',
       '#btn-copy-and-book',
+      '#cta-handoff-consult',
       'a.consult-cta-btn[href*="parklawyers.com.au/links"]',
       'a.btn-consult[href*="parklawyers.com.au/links"]',
       'a.cta-primary[href*="parklawyers.com.au/links"]',
       '.handoff-actions a[href*="parklawyers.com.au/links"]',
       '.consult-actions a[href*="parklawyers.com.au/links"]',
-      '.brief-actions a[href*="parklawyers.com.au/links"]'
+      '.brief-actions a[href*="parklawyers.com.au/links"]',
+      'main a.btn-burgundy.cta-enquiry[href*="parklawyers.com.au/links"]'
     ];
     var navBtns = document.querySelectorAll(navCtaSelectors.join(','));
     for (var k = 0; k < navBtns.length; k++) {
       (function (btn) {
         if (btn.getAttribute('data-parkco-upgraded')) return;
+        if (btn.getAttribute('data-parkco-custom-handoff') === '1') return;
+        if (btn.closest('header, nav, .pk-unified-header, footer, .site-footer')) return;
+        if (toolId === 'parkco-visa-solution-guide' && (btn.id === 'btn-copy-and-book' || btn.id === 'btn-inquiry-consult')) {
+          return;
+        }
         btn.setAttribute('data-parkco-upgraded', '1');
+        btn.setAttribute('data-parkco-jf-primary', '1');
         ensureSecondaryHubButton(btn);
         btn.addEventListener('click', function (ev) {
           ev.preventDefault();
           ev.stopPropagation();
           openPrefilledJotform({});
-        });
+        }, true);
       })(navBtns[k]);
     }
 
-    // 3. Inject a Direct Prefilled Jotform Primary Button beside email-only brief buttons on navigators
+    // 3. Upgrade email-only / links-hub brief buttons directly in capture phase so only 1 primary Jotform CTA + 1 Hub link appear
     var emailBriefBtns = document.querySelectorAll('#btn-crisis-email, #btn-sid-email, #btn-gsm-email, #btn-pv-mailto, #btn-prefill-email, #btn-emp-mailto, #btn-fam-mailto');
     for (var m = 0; m < emailBriefBtns.length; m++) {
       (function (emailBtn) {
-        if (!emailBtn || !emailBtn.parentElement || emailBtn.parentElement.querySelector('[data-parkco-injected-jf="1"]')) return;
-        var isEn = detectLang() === 'en';
-        var jfBtn = document.createElement('button');
-        jfBtn.type = 'button';
-        jfBtn.setAttribute('data-parkco-injected-jf', '1');
-        jfBtn.className = emailBtn.className || 'btn btn-burgundy';
-        jfBtn.textContent = isEn
-          ? '📝 Open Prefilled Official Enquiry Form (Jotform) ↗'
-          : '📝 진단 결과 자동입력 · 공식 문의폼(Jotform) 바로 열기 ↗';
-        jfBtn.addEventListener('click', function () {
-          openPrefilledJotform({});
-        });
-        emailBtn.parentElement.insertBefore(jfBtn, emailBtn);
+        if (!emailBtn || emailBtn.getAttribute('data-parkco-upgraded')) return;
+        emailBtn.setAttribute('data-parkco-upgraded', '1');
+        emailBtn.setAttribute('data-parkco-jf-primary', '1');
         ensureSecondaryHubButton(emailBtn);
+        emailBtn.addEventListener('click', function (ev) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openPrefilledJotform({});
+        }, true);
       })(emailBriefBtns[m]);
     }
+
+    syncUpgradedCtaLabels();
   }
 
   // Intercept cross-navigator & Jotform link clicks so shared profile parameters and handoff tokens travel seamlessly
@@ -700,25 +914,36 @@
     var u;
     try { u = new URL(a.href, location.href); } catch (_) { return; }
     if (u.hostname.indexOf('jotform.com') >= 0) {
-      ensureSecondaryHubButton(a);
       var mForm = u.pathname.match(/\/(\d{12,20})\b/);
-      if (mForm && !u.searchParams.has('pk_enriched')) {
+      if (mForm) {
+        var baseHref = a.getAttribute('data-parkco-base-href');
+        if (!u.searchParams.has('pk_enriched')) {
+          baseHref = a.href;
+          a.setAttribute('data-parkco-base-href', baseHref);
+        } else if (!baseHref) {
+          baseHref = a.href;
+        }
+        var baseUrl;
+        try { baseUrl = new URL(baseHref, location.href); } catch (_) { baseUrl = u; }
+        var entry = findRegistryEntry(mForm[1]);
+        var targetFormKey = null;
+        for (var rk in JOTFORM_REGISTRY) {
+          if (JOTFORM_REGISTRY[rk].id === entry.id) { targetFormKey = rk; break; }
+        }
         var rawInputs = scrapePageInputs();
-        var existingBrief = u.searchParams.get('adverseAndPriorHistory') || u.searchParams.get('detailedDescription14') || u.searchParams.get('input12') || '';
-        var brief = existingBrief || extractLiveBriefText();
+        var existingBrief = (entry && entry.briefField ? baseUrl.searchParams.get(entry.briefField) : '') || '';
+        var brief = existingBrief || extractLiveBriefText(targetFormKey);
         var built = buildJotformUrl(mForm[1], {}, brief);
         if (built && built.url) {
           var mergedUrl = new URL(built.url);
-          u.searchParams.forEach(function (val, key) {
-            if (!val) return;
-            if (key === 'adverseAndPriorHistory' || key === 'detailedDescription14' || key === 'input12') return;
-            if (!mergedUrl.searchParams.get(key)) {
-              mergedUrl.searchParams.set(key, val);
-            }
+          baseUrl.searchParams.forEach(function (val, key) {
+            if (!val || key === 'pk_enriched') return;
+            if (entry && entry.briefField && key === entry.briefField) return;
+            mergedUrl.searchParams.set(key, val);
           });
           mergedUrl.searchParams.set('pk_enriched', '1');
           sendHandoffBeacon(built, rawInputs);
-          a.href = mergedUrl.toString();
+          a.href = mergedUrl.origin + mergedUrl.pathname + '?' + mergedUrl.searchParams.toString().replace(/\+/g, '%20');
         }
       }
       return;
@@ -735,10 +960,29 @@
     }
   }, true);
 
+  function bindLangObservers() {
+    try {
+      if (window.MutationObserver) {
+        var obs = new MutationObserver(function () {
+          setTimeout(syncUpgradedCtaLabels, 0);
+        });
+        obs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+        if (document.body) {
+          obs.observe(document.body, { attributes: true, attributeFilter: ['data-ui-lang'] });
+        }
+      }
+      document.addEventListener('click', function (ev) {
+        var t = ev.target && ev.target.closest ? ev.target.closest('.lang-btn, [data-lang], [data-set-lang], [id*="lang"]') : null;
+        if (t) setTimeout(syncUpgradedCtaLabels, 0);
+      });
+    } catch (_) {}
+  }
+
   function init() {
     ingestUrlProfile();
     hydratePageInputsFromProfile();
     upgradeNavigatorCtas();
+    bindLangObservers();
   }
 
   if (document.readyState === 'loading') {
@@ -748,15 +992,17 @@
   }
 
   window.ParkCoHandoff = {
-    version: '1.0.0',
+    version: '1.1.0',
     JOTFORM_REGISTRY: JOTFORM_REGISTRY,
     getOrCreateToken: getOrCreateToken,
     loadSharedProfile: loadSharedProfile,
     saveSharedProfile: saveSharedProfile,
     scrapePageInputs: scrapePageInputs,
     extractLiveBriefText: extractLiveBriefText,
+    resolveFormKeyForTool: resolveFormKeyForTool,
     buildJotformUrl: buildJotformUrl,
     openPrefilledJotform: openPrefilledJotform,
-    upgradeNavigatorCtas: upgradeNavigatorCtas
+    upgradeNavigatorCtas: upgradeNavigatorCtas,
+    syncUpgradedCtaLabels: syncUpgradedCtaLabels
   };
 })();
