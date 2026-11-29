@@ -151,6 +151,7 @@
       lang: 'ko',
       bilingual: true,
       briefField: 'q33_textarea31',
+      maxBriefChars: 495,
       fieldMap: { email: 'q13_email11', phone: 'q14_phone12', sepDate: 'q25_datetime23' }
     },
     pi_ko: {
@@ -333,14 +334,24 @@
       if (!val) continue;
       data[key] = val.slice(0, 600);
       var kLow = key.toLowerCase();
-      if (kLow.indexOf('anzsco') >= 0 || kLow.indexOf('occupation') >= 0 || kLow.indexOf('occ-search') >= 0) sharedUpdates.anzsco = (el.value || '').trim();
-      else if (kLow.indexOf('salary') >= 0 || kLow.indexOf('earnings') >= 0 || kLow.indexOf('csit-base') >= 0 || kLow.indexOf('income') >= 0) sharedUpdates.salary = (el.value || '').trim();
-      else if (kLow.indexOf('postcode') >= 0) sharedUpdates.postcode = (el.value || '').trim();
-      else if (kLow.indexOf('abn') >= 0) sharedUpdates.abn = (el.value || '').trim();
-      else if (kLow.indexOf('state') >= 0 || kLow.indexOf('region') >= 0) sharedUpdates.state = (el.value || '').trim();
-      else if (kLow.indexOf('visa') >= 0) sharedUpdates.visa = (el.value || '').trim();
-      else if (kLow.indexOf('age') >= 0) sharedUpdates.age = (el.value || '').trim();
-      else if (kLow.indexOf('english') >= 0 || kLow.indexOf('ielts') >= 0) sharedUpdates.english = (el.value || '').trim();
+      var rawVal = (el.value || '').trim();
+      if (el.type !== 'date' && el.type !== 'checkbox' && el.type !== 'radio' && rawVal) {
+        if (kLow.indexOf('anzsco') >= 0 || kLow.indexOf('occupation') >= 0 || kLow.indexOf('occ-search') >= 0) sharedUpdates.anzsco = rawVal;
+        else if (kLow.indexOf('salary') >= 0 || kLow.indexOf('earnings') >= 0 || kLow.indexOf('csit-base') >= 0 || kLow.indexOf('income') >= 0) sharedUpdates.salary = rawVal;
+        else if (kLow.indexOf('postcode') >= 0) sharedUpdates.postcode = rawVal;
+        else if (kLow.indexOf('abn') >= 0) sharedUpdates.abn = rawVal;
+        else if ((kLow.indexOf('state') >= 0 || kLow.indexOf('region') >= 0) && /^(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)$/i.test(rawVal)) sharedUpdates.state = rawVal.toUpperCase();
+        else if (
+          kLow.indexOf('visa') >= 0 &&
+          kLow.indexOf('date') < 0 &&
+          kLow.indexOf('expiry') < 0 &&
+          kLow.indexOf('history') < 0 &&
+          !/^\d{4}-\d{2}-\d{2}$/.test(rawVal) &&
+          !/^(clean|yes|no|none|all|true|false|onshore|offshore)$/i.test(rawVal)
+        ) sharedUpdates.visa = rawVal;
+        else if (kLow.indexOf('age') >= 0) sharedUpdates.age = rawVal;
+        else if (kLow.indexOf('english') >= 0 || kLow.indexOf('ielts') >= 0) sharedUpdates.english = rawVal;
+      }
     }
     if (Object.keys(sharedUpdates).length > 0) {
       saveSharedProfile(sharedUpdates);
@@ -526,7 +537,8 @@
       var chkLines = [];
       for (var c = 0; c < checkedRows.length; c++) {
         var rowLbl = checkedRows[c].closest('.check-row');
-        var spanTxt = rowLbl ? (rowLbl.textContent || '').trim() : '';
+        if (!rowLbl || !isVisibleElement(rowLbl)) continue;
+        var spanTxt = (rowLbl.textContent || '').trim();
         if (spanTxt) chkLines.push('  [✓] ' + spanTxt);
       }
       if (chkLines.length > 0) {
@@ -593,7 +605,7 @@
       return isEn ? 'emp_en' : 'emp_employer_ko';
     }
     if (t.indexOf('employment') >= 0) {
-      if (!isEn && document.querySelector('#mode-btn-employer.active, #mode-btn-employer[aria-pressed="true"], #mode-btn-employer.is-active')) {
+      if (!isEn && document.querySelector('#mode-btn-employer.pk-btn-cta, #mode-btn-employer.active, #mode-btn-employer[aria-pressed="true"], #mode-btn-employer.is-active')) {
         return 'emp_employer_ko';
       }
       return isEn ? 'emp_en' : 'emp_ko';
@@ -638,7 +650,21 @@
 
     var params = new URLSearchParams();
     if (entry.briefField && finalBrief) {
-      params.set(entry.briefField, finalBrief.slice(0, 2800));
+      var maxLen = entry.maxBriefChars || 2800;
+      var urlBrief = finalBrief;
+      if (urlBrief.length > maxLen) {
+        urlBrief = urlBrief
+          .split('\n')
+          .filter(function (ln) {
+            return !/^[•\-]\s*(수신|공식 문의|비고|To|Official Contact|Requesting formal)\s*:?/i.test(ln.trim());
+          })
+          .join('\n')
+          .trim();
+      }
+      if (urlBrief.length > maxLen) {
+        urlBrief = urlBrief.slice(0, maxLen - 3).trim() + '...';
+      }
+      params.set(entry.briefField, urlBrief);
     }
     var fields = Object.assign({}, loadSharedProfile(), structuredFields || {});
     if (entry.fieldMap) {
@@ -647,7 +673,11 @@
         var val = fields[logicalKey];
         if (val !== undefined && val !== null && String(val).trim() !== '') {
           var strVal = String(val).trim();
-          if (logicalKey === 'visa') strVal = strVal.replace(/\|/g, ' · ');
+          if (logicalKey === 'state' && !/^(NSW|VIC|QLD|WA|SA|TAS|ACT|NT)$/i.test(strVal)) continue;
+          if (logicalKey === 'visa') {
+            if (/^\d{4}-\d{2}-\d{2}$/.test(strVal) || /^(clean|yes|no|none|all|true|false)$/i.test(strVal)) continue;
+            strVal = strVal.replace(/\|/g, ' · ');
+          }
           params.set(jfParam, strVal.slice(0, 300));
         }
       }
@@ -861,14 +891,16 @@
       '.handoff-actions a[href*="parklawyers.com.au/links"]',
       '.consult-actions a[href*="parklawyers.com.au/links"]',
       '.brief-actions a[href*="parklawyers.com.au/links"]',
-      'main a.btn-burgundy.cta-enquiry[href*="parklawyers.com.au/links"]'
+      'main a.btn-burgundy.cta-enquiry[href*="parklawyers.com.au/links"]',
+      'section.band-sand a.btn-burgundy.cta-enquiry[href*="parklawyers.com.au/links"]',
+      'section.band-cta a.btn-burgundy.cta-enquiry[href*="parklawyers.com.au/links"]'
     ];
     var navBtns = document.querySelectorAll(navCtaSelectors.join(','));
     for (var k = 0; k < navBtns.length; k++) {
       (function (btn) {
         if (btn.getAttribute('data-parkco-upgraded')) return;
         if (btn.getAttribute('data-parkco-custom-handoff') === '1') return;
-        if (btn.closest('header, nav, .pk-unified-header, footer, .site-footer')) return;
+        if (btn.closest('header, nav, .pk-unified-header, footer, .site-footer, .pk-compact-hero')) return;
         if (toolId === 'parkco-visa-solution-guide' && (btn.id === 'btn-copy-and-book' || btn.id === 'btn-inquiry-consult')) {
           return;
         }
